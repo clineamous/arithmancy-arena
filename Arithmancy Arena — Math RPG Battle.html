@@ -1,0 +1,1598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arithmancy Arena — Endless Math RPG Battle</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Press+Start+2P&display=swap" rel="stylesheet" />
+  <style>
+    /* Retro RPG typography & visual polish */
+    .font-retro {
+      font-family: 'Press Start 2P', monospace;
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090d16;
+      color: #f8fafc;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Classic RPG beveled window frames */
+    .rpg-frame {
+      background: #131c2e;
+      border: 3px solid #334155;
+      box-shadow: inset 0 0 0 2px #0f172a, 0 8px 20px rgba(0, 0, 0, 0.55);
+    }
+    .rpg-parchment {
+      background: #f8fafc;
+      color: #0f172a;
+      border: 4px solid #1e293b;
+      box-shadow: inset 0 0 0 3px #cbd5e1, 0 6px 0 #020617;
+    }
+
+    /* Tactile retro button */
+    .rpg-btn {
+      transition: transform 0.07s ease, filter 0.1s ease, box-shadow 0.07s ease;
+      box-shadow: 0 4px 0 #020617;
+    }
+    .rpg-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+    .rpg-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #020617;
+    }
+    .rpg-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Responsive crisp battle canvas */
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+    }
+
+    /* Remove native number input spinners */
+    input[type="text"]::-webkit-inner-spin-button,
+    input[type="text"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between p-2 sm:p-4 overflow-x-hidden">
+  <!-- Top HUD Header -->
+  <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-2 mb-2 sm:mb-3">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 font-retro text-xs flex items-center justify-center shadow-md">
+        ∑x
+      </div>
+      <div>
+        <h1 class="font-retro text-xs sm:text-sm md:text-base text-amber-400 tracking-wide">
+          ARITHMANCY ARENA
+        </h1>
+        <p class="text-[11px] sm:text-xs text-slate-400">
+          Solve equations to strike • Survive endless escalating math waves
+        </p>
+      </div>
+    </div>
+
+    <!-- Live Run Metrics & Audio Toggle -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Lives</div>
+        <div id="hud-lives" class="font-retro text-xs text-rose-400">❤️ 0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Wave</div>
+        <div id="hud-wave" class="font-retro text-xs text-emerald-400">1</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-center">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Score</div>
+        <div id="hud-score" class="font-retro text-xs text-amber-300">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-center hidden sm:block">
+        <div class="text-[9px] uppercase tracking-wider text-slate-400">Best</div>
+        <div id="hud-best" class="font-retro text-xs text-sky-300">0</div>
+      </div>
+      <button
+        id="btn-sound"
+        type="button"
+        aria-label="Toggle Sound Effects"
+        class="rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-bold px-3 py-2 flex items-center gap-1.5"
+      >
+        <span id="sound-icon">🔊</span>
+        <span id="sound-text" class="hidden sm:inline">SFX</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Battle Arena & Equation Deck -->
+  <main class="w-full max-w-5xl flex-1 flex flex-col lg:flex-row gap-3 sm:gap-4 items-stretch justify-center">
+    <!-- Left Column: Animated Canvas Battle Stage + Combat Log -->
+    <section class="w-full lg:w-3/5 flex flex-col gap-2.5">
+      <div class="rpg-frame rounded-2xl p-2 sm:p-3 flex flex-col gap-2.5">
+        <!-- Difficulty Tier & Streak Banner -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+          <span
+            id="tier-badge"
+            class="font-retro text-[10px] sm:text-[11px] bg-indigo-600 text-white px-2.5 py-1 rounded-lg shadow"
+          >
+            STAGE 1: ADDITION ONLY
+          </span>
+
+          <div class="flex items-center flex-wrap gap-1.5 text-xs">
+            <span
+              id="hud-spell-badge"
+              class="bg-slate-900 border border-cyan-500/60 rounded-full px-2.5 py-0.5 text-cyan-300 font-bold"
+            >
+              🪄 Arcane Bolt (Lv.1)
+            </span>
+            <span class="bg-slate-900 border border-slate-700 rounded-full px-2.5 py-0.5 text-amber-300 font-bold">
+              🔥 Streak: <span id="hud-streak">0</span>
+            </span>
+            <span class="bg-slate-900 border border-slate-700 rounded-full px-2.5 py-0.5 text-sky-300 font-bold">
+              🎯 <span id="hud-accuracy">100%</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Unlocked Operations & Milestone Progress Strip -->
+        <div class="bg-slate-900/95 border border-slate-700/90 rounded-xl px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div class="flex items-center flex-wrap gap-1">
+            <span class="text-slate-400 font-semibold mr-0.5">Unlocked:</span>
+            <span id="unlocked-ops-list" class="flex items-center flex-wrap gap-1"></span>
+          </div>
+          <span id="next-unlock-label" class="text-amber-300/90 font-semibold">
+            Next unlock: Wave 6 (Subtraction)
+          </span>
+        </div>
+
+        <!-- New Operation Unlocked Celebration Banner (shown on Waves 6, 11, 16, 21, 26, 31) -->
+        <div
+          id="unlock-celebration-banner"
+          class="hidden rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-slate-950 px-3 py-2 flex items-center justify-between gap-2 shadow-md"
+        >
+          <div class="flex items-center gap-2">
+            <span class="text-base">🎉</span>
+            <span id="unlock-celebration-text" class="font-retro text-[10px] sm:text-[11px] leading-snug">
+              NEW OPERATION UNLOCKED: SUBTRACTION!
+            </span>
+          </div>
+          <span class="text-[10px] font-extrabold uppercase bg-slate-950/20 px-2 py-0.5 rounded shrink-0">
+            Wave Milestone
+          </span>
+        </div>
+
+        <!-- HTML5 Canvas RPG Battle Scene -->
+        <div class="relative w-full rounded-xl overflow-hidden border-2 border-slate-950 bg-slate-950">
+          <canvas id="battle-canvas"></canvas>
+        </div>
+
+        <!-- Combat Status Bars (Hero HP, Ultimate Theorem Gauge, Monster HP) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Hero & Companion Card -->
+          <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-2.5 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-xs sm:text-sm text-emerald-300">🧙‍♂️ Arithmancer &amp; Pi-Bot</span>
+              <span id="hero-hp-text" class="text-xs font-bold text-slate-200">100 / 100 HP</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+              <div
+                id="hero-hp-bar"
+                class="h-full bg-emerald-500 transition-all duration-300"
+                style="width: 100%;"
+              ></div>
+            </div>
+
+            <!-- Ultimate Theorem Charge Meter -->
+            <div class="flex items-center justify-between text-[11px] mt-0.5">
+              <span class="text-violet-300 font-semibold">⚡ Ultimate Theorem</span>
+              <span id="ult-text" class="text-violet-200 font-bold">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+              <div
+                id="ult-bar"
+                class="h-full bg-gradient-to-r from-violet-500 to-fuchsia-400 transition-all duration-300"
+                style="width: 0%;"
+              ></div>
+            </div>
+          </div>
+
+          <!-- Boss / Monster Card -->
+          <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-2.5 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-1">
+              <span id="enemy-name" class="font-bold text-xs sm:text-sm text-rose-300 truncate">
+                🟢 Arithmetic Slime
+              </span>
+              <span id="enemy-hp-text" class="text-xs font-bold text-slate-200 shrink-0">60 / 60 HP</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+              <div
+                id="enemy-hp-bar"
+                class="h-full bg-rose-500 transition-all duration-300"
+                style="width: 100%;"
+              ></div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 mt-0.5">
+              <span id="enemy-trait">Weakness: Fast Mental Math</span>
+              <span id="enemy-atk-label" class="text-rose-300 font-semibold">ATK: 14</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Battle Narrative Log -->
+        <div class="rpg-parchment rounded-xl px-3 py-2.5 min-h-[60px] flex items-center justify-between gap-2">
+          <p id="battle-log" class="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">
+            A wild Arithmetic Slime blocks the bridge! Solve the equation to cast your spell!
+          </p>
+          <span
+            id="crit-indicator"
+            class="hidden shrink-0 font-retro text-[9px] bg-amber-400 text-slate-950 px-2 py-1 rounded"
+          >
+            CRIT READY!
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Equation Prompt, Turn Timer, Answer Input & Tactile Numpad -->
+    <aside class="w-full lg:w-2/5 flex flex-col gap-3">
+      <div class="rpg-frame rounded-2xl p-3 sm:p-4 flex-1 flex flex-col justify-between gap-3">
+        <!-- Turn Timer Bar -->
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-300">⏳ Cast Timer (Fast = Critical!)</span>
+            <span id="timer-seconds" class="font-retro text-[11px] text-amber-300">15.0s</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700">
+            <div
+              id="timer-bar"
+              class="h-full bg-amber-400 transition-all duration-75"
+              style="width: 100%;"
+            ></div>
+          </div>
+        </div>
+
+        <!-- Math Problem Display Card -->
+        <div class="bg-slate-950 border-2 border-indigo-500/70 rounded-2xl p-3 sm:p-4 text-center flex flex-col items-center justify-center min-h-[118px] shadow-inner">
+          <span id="question-category" class="text-[10px] uppercase tracking-widest text-indigo-300 font-bold mb-1">
+            Addition (+)
+          </span>
+          <div
+            id="question-text"
+            class="font-retro text-base sm:text-xl md:text-2xl text-white leading-relaxed tracking-wide break-words"
+          >
+            14 + 9 = ?
+          </div>
+          <span id="question-hint" class="text-[11px] text-slate-400 mt-1.5">
+            Enter the exact integer value
+          </span>
+        </div>
+
+        <!-- Answer Input & Submit Row -->
+        <form id="answer-form" class="flex items-stretch gap-2" autocomplete="off">
+          <input
+            id="answer-input"
+            type="text"
+            inputmode="numeric"
+            placeholder="Answer..."
+            aria-label="Math Answer"
+            class="flex-1 min-w-0 rounded-xl bg-slate-900 border-2 border-slate-600 focus:border-amber-400 focus:outline-none text-white font-retro text-base sm:text-lg px-3 py-2.5 text-center tracking-wider"
+          />
+          <button
+            id="btn-submit"
+            type="submit"
+            class="rpg-btn rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-retro text-xs px-4 py-2.5 shrink-0"
+          >
+            CAST
+          </button>
+        </form>
+
+        <!-- Ultimate Theorem Special Button (Unlocks at 100% Charge) -->
+        <button
+          id="btn-ultimate"
+          type="button"
+          disabled
+          class="rpg-btn w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white font-retro text-[11px] py-2.5 px-3 flex items-center justify-center gap-2"
+        >
+          <span>⚡ ULTIMATE THEOREM</span>
+          <span id="ult-btn-status" class="text-[10px] opacity-90">(Charge 100%)</span>
+        </button>
+
+        <!-- On-Screen Tactile Numpad for Touch & Mouse -->
+        <div class="grid grid-cols-3 gap-1.5 pt-1">
+          <button type="button" data-key="7" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">7</button>
+          <button type="button" data-key="8" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">8</button>
+          <button type="button" data-key="9" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">9</button>
+
+          <button type="button" data-key="4" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">4</button>
+          <button type="button" data-key="5" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">5</button>
+          <button type="button" data-key="6" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">6</button>
+
+          <button type="button" data-key="1" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">1</button>
+          <button type="button" data-key="2" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">2</button>
+          <button type="button" data-key="3" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">3</button>
+
+          <button type="button" data-key="-" class="num-key rpg-btn rounded-xl bg-slate-700 hover:bg-slate-600 text-amber-300 font-bold py-2.5 text-base">± / -</button>
+          <button type="button" data-key="0" class="num-key rpg-btn rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 text-base">0</button>
+          <button type="button" data-key="BACK" class="num-key rpg-btn rounded-xl bg-rose-900/90 hover:bg-rose-800 text-rose-100 font-bold py-2.5 text-sm">⌫ DEL</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Game Over & Run Summary Modal -->
+  <div
+    id="gameover-modal"
+    class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3"
+  >
+    <div class="rpg-parchment rounded-2xl w-full max-w-md overflow-hidden">
+      <div class="bg-slate-900 text-white px-5 py-4 text-center">
+        <div class="text-3xl mb-1">💀</div>
+        <h2 class="font-retro text-sm sm:text-base text-rose-400">DEFEATED BY NUMBERS</h2>
+        <p class="text-xs text-slate-300 mt-1">Your Arithmancer fell in the endless arena</p>
+      </div>
+
+      <div class="p-5 flex flex-col gap-4">
+        <div class="grid grid-cols-2 gap-2.5 text-center">
+          <div class="bg-slate-100 border-2 border-slate-300 rounded-xl p-2.5">
+            <div class="text-[11px] font-bold uppercase text-slate-500">Wave Reached</div>
+            <div id="sum-wave" class="font-retro text-base text-slate-900 mt-1">1</div>
+          </div>
+          <div class="bg-slate-100 border-2 border-slate-300 rounded-xl p-2.5">
+            <div class="text-[11px] font-bold uppercase text-slate-500">Final Score</div>
+            <div id="sum-score" class="font-retro text-base text-amber-600 mt-1">0</div>
+          </div>
+          <div class="bg-slate-100 border-2 border-slate-300 rounded-xl p-2.5">
+            <div class="text-[11px] font-bold uppercase text-slate-500">Highest Streak</div>
+            <div id="sum-streak" class="font-retro text-base text-emerald-600 mt-1">0</div>
+          </div>
+          <div class="bg-slate-100 border-2 border-slate-300 rounded-xl p-2.5">
+            <div class="text-[11px] font-bold uppercase text-slate-500">Accuracy</div>
+            <div id="sum-accuracy" class="font-retro text-base text-indigo-600 mt-1">0%</div>
+          </div>
+        </div>
+
+        <div class="bg-indigo-50 border-2 border-indigo-200 rounded-xl p-3 text-center">
+          <div class="text-[11px] font-bold uppercase text-indigo-500">Highest Math Stage Conquered</div>
+          <div id="sum-tier" class="font-bold text-sm text-indigo-950 mt-0.5">STAGE 1: ADDITION ONLY</div>
+          <div id="new-record-banner" class="hidden text-xs font-extrabold text-amber-600 mt-1">
+            🏆 NEW HIGH SCORE RECORD!
+          </div>
+        </div>
+
+        <button
+          id="btn-play-again"
+          type="button"
+          class="rpg-btn w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-retro text-xs sm:text-sm py-3.5"
+        >
+          ↻ PLAY AGAIN
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10-Wave Milestone Reward Choice Modal (Wave 10, 20, 30, 40...) -->
+  <div
+    id="milestone-modal"
+    class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3"
+  >
+    <div class="rpg-parchment rounded-2xl w-full max-w-lg overflow-hidden">
+      <div class="bg-gradient-to-r from-indigo-900 via-violet-900 to-slate-900 text-white px-5 py-4 text-center">
+        <div class="text-3xl mb-1">🏆✨</div>
+        <h2 id="milestone-modal-title" class="font-retro text-xs sm:text-sm text-amber-300">
+          10-WAVE MILESTONE REACHED!
+        </h2>
+        <p class="text-xs text-slate-200 mt-1">
+          Choose a permanent blessing before facing the next wave
+        </p>
+      </div>
+
+      <div class="p-4 sm:p-5 flex flex-col gap-3">
+        <!-- Option 1: Upgrade Basic Attack Spell -->
+        <button
+          id="btn-choose-spell"
+          type="button"
+          class="rpg-btn w-full rounded-xl bg-slate-900 hover:bg-slate-800 border-2 border-cyan-400 text-left p-3.5 text-white flex items-start gap-3"
+        >
+          <span id="choice-spell-icon" class="text-2xl sm:text-3xl shrink-0 mt-0.5">🔥</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span id="choice-spell-title" class="font-retro text-[11px] sm:text-xs text-cyan-300">
+                UNLOCK FLARE STRIKE
+              </span>
+              <span class="text-[10px] font-extrabold uppercase bg-cyan-500/20 text-cyan-200 px-2 py-0.5 rounded shrink-0">
+                Offense
+              </span>
+            </div>
+            <p id="choice-spell-desc" class="text-xs text-slate-200 mt-1 leading-relaxed">
+              Upgrades your primary attack spell for +16 base damage and stronger critical bursts.
+            </p>
+          </div>
+        </button>
+
+        <!-- Option 2: Gain an Extra Life + Max HP -->
+        <button
+          id="btn-choose-life"
+          type="button"
+          class="rpg-btn w-full rounded-xl bg-slate-900 hover:bg-slate-800 border-2 border-rose-400 text-left p-3.5 text-white flex items-start gap-3"
+        >
+          <span class="text-2xl sm:text-3xl shrink-0 mt-0.5">💖</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span id="choice-life-title" class="font-retro text-[11px] sm:text-xs text-rose-300">
+                GAIN +1 EXTRA LIFE
+              </span>
+              <span class="text-[10px] font-extrabold uppercase bg-rose-500/20 text-rose-200 px-2 py-0.5 rounded shrink-0">
+                Survival
+              </span>
+            </div>
+            <p id="choice-life-desc" class="text-xs text-slate-200 mt-1 leading-relaxed">
+              Gain a Revive Heart (auto-revives at 60% HP on fatal blow) +20 Max HP &amp; heal 25 HP now!
+            </p>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Arithmancy Arena — Endless Math RPG Battle
+     * - Unlocks a new math operation every 5 waves:
+     *   Waves 1-5: Addition (+)
+     *   Waves 6-10: Subtraction (−)
+     *   Waves 11-15: Multiplication (×)
+     *   Waves 16-20: Division (÷)
+     *   Waves 21-25: Order of Operations (PEMDAS)
+     *   Waves 26-30: Exponents & Square Roots (^, √)
+     *   Waves 31+: Linear Algebra & Signed Integers (x, ±)
+     * - Every 10 waves cleared offers a milestone blessing:
+     *   Upgrade your attack spell (higher damage + new VFX) OR gain +1 Extra Life & +20 Max HP.
+     */
+
+    // =========================================================================
+    // 1. RETRO WEB AUDIO SYNTHESIZER
+    // =========================================================================
+    class RetroAudio {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+      }
+
+      ensure() {
+        if (this.muted) return null;
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume();
+          }
+          return this.ctx;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      tone(freq, dur = 0.08, type = "square", gainPeak = 0.07, delay = 0, slideTo = null) {
+        const ctx = this.ensure();
+        if (!ctx) return;
+        try {
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainPeak, now + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        } catch (_) {
+          // Ignore audio errors when restricted
+        }
+      }
+
+      keyClick() {
+        this.tone(540, 0.035, "triangle", 0.04, 0, 620);
+      }
+
+      slashHit() {
+        this.tone(320, 0.09, "sawtooth", 0.075, 0, 140);
+        this.tone(580, 0.11, "square", 0.06, 0.05, 860);
+      }
+
+      criticalHit() {
+        this.tone(440, 0.09, "square", 0.08, 0, 880);
+        this.tone(660, 0.11, "sawtooth", 0.08, 0.06, 1180);
+        this.tone(990, 0.14, "square", 0.075, 0.12, 1320);
+      }
+
+      ultimateBlast() {
+        const notes = [261.63, 329.63, 392.0, 523.25, 783.99, 1046.5];
+        notes.forEach((n, i) => {
+          this.tone(n, 0.14, "sawtooth", 0.08, i * 0.055, n * 1.15);
+        });
+      }
+
+      enemyCounter() {
+        this.tone(210, 0.14, "sawtooth", 0.085, 0, 95);
+        this.tone(145, 0.18, "square", 0.07, 0.08, 70);
+      }
+
+      waveClear() {
+        const fanfare = [392.0, 493.88, 587.33, 783.99];
+        fanfare.forEach((n, i) => {
+          this.tone(n, 0.12, "square", 0.07, i * 0.085);
+        });
+      }
+
+      gameOver() {
+        const sad = [329.63, 293.66, 261.63, 196.0];
+        sad.forEach((n, i) => {
+          this.tone(n, 0.22, "sawtooth", 0.075, i * 0.18, n * 0.92);
+        });
+      }
+    }
+
+    // =========================================================================
+    // 2. SPELL EVOLUTIONS, 5-WAVE OPERATION UNLOCKS & QUESTION GENERATOR
+    // =========================================================================
+    const ATTACK_SPELLS = [
+      {
+        name: "Arcane Bolt",
+        emoji: "🪄",
+        bonusDamage: 0,
+        color: "#38bdf8",
+        critColor: "#facc15"
+      },
+      {
+        name: "Flare Strike",
+        emoji: "🔥",
+        bonusDamage: 16,
+        color: "#fb923c",
+        critColor: "#fde047"
+      },
+      {
+        name: "Meteor Pulse",
+        emoji: "☄️",
+        bonusDamage: 34,
+        color: "#f43f5e",
+        critColor: "#fbbf24"
+      },
+      {
+        name: "Nova Beam",
+        emoji: "🌟",
+        bonusDamage: 56,
+        color: "#c084fc",
+        critColor: "#67e8f9"
+      },
+      {
+        name: "Omega Singularity",
+        emoji: "🌌",
+        bonusDamage: 84,
+        color: "#e879f9",
+        critColor: "#ffffff"
+      }
+    ];
+
+    const MATH_STAGES = [
+      {
+        minWave: 1,
+        opKey: "ADD",
+        shortLabel: "+ Addition",
+        stageTitle: "STAGE 1: ADDITION ONLY",
+        badgeColor: "bg-emerald-600",
+        timerSeconds: 15
+      },
+      {
+        minWave: 6,
+        opKey: "SUB",
+        shortLabel: "− Subtraction",
+        stageTitle: "STAGE 2: + & − UNLOCKED",
+        badgeColor: "bg-sky-600",
+        timerSeconds: 15
+      },
+      {
+        minWave: 11,
+        opKey: "MUL",
+        shortLabel: "× Multiplication",
+        stageTitle: "STAGE 3: × MULTIPLICATION",
+        badgeColor: "bg-indigo-600",
+        timerSeconds: 16
+      },
+      {
+        minWave: 16,
+        opKey: "DIV",
+        shortLabel: "÷ Division",
+        stageTitle: "STAGE 4: ÷ DIVISION",
+        badgeColor: "bg-violet-600",
+        timerSeconds: 16
+      },
+      {
+        minWave: 21,
+        opKey: "PEMDAS",
+        shortLabel: "( ) Order of Ops",
+        stageTitle: "STAGE 5: ORDER OF OPERATIONS",
+        badgeColor: "bg-fuchsia-600",
+        timerSeconds: 18
+      },
+      {
+        minWave: 26,
+        opKey: "POW",
+        shortLabel: "^ & √ Powers/Roots",
+        stageTitle: "STAGE 6: EXPONENTS & ROOTS",
+        badgeColor: "bg-amber-600",
+        timerSeconds: 19
+      },
+      {
+        minWave: 31,
+        opKey: "ALG",
+        shortLabel: "x Algebra & Negatives",
+        stageTitle: "STAGE 7: ALGEBRA & NEGATIVES",
+        badgeColor: "bg-rose-600",
+        timerSeconds: 21
+      }
+    ];
+
+    const ENEMY_ROSTER = [
+      { name: "Arithmetic Slime", emoji: "🟢", color: "#22c55e", trait: "Weakness: Fast Mental Math" },
+      { name: "Minus Imp", emoji: "👿", color: "#f97316", trait: "Steals HP if you hesitate" },
+      { name: "Factor Golem", emoji: "🗿", color: "#94a3b8", trait: "Heavy armor • Crits pierce!" },
+      { name: "Divisor Wraith", emoji: "👻", color: "#38bdf8", trait: "Splits numbers into clean quotients" },
+      { name: "Bracket Hydra", emoji: "🐉", color: "#a855f7", trait: "Multi-step PEMDAS guardian" },
+      { name: "Radical Chimera", emoji: "🦁", color: "#f59e0b", trait: "Empowered by squares & roots" },
+      { name: "Arch-Lich Polynomial", emoji: "💀", color: "#f43f5e", trait: "Master of unknown variables" }
+    ];
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function getStageInfoForWave(wave) {
+      const unlockedStages = MATH_STAGES.filter((s) => wave >= s.minWave);
+      const currentStage = unlockedStages[unlockedStages.length - 1] || MATH_STAGES[0];
+      const nextStage = MATH_STAGES.find((s) => s.minWave > wave) || null;
+      const isUnlockWave = wave > 1 && MATH_STAGES.some((s) => s.minWave === wave);
+      return { unlockedStages, currentStage, nextStage, isUnlockWave };
+    }
+
+    /**
+     * Generates a math question drawn only from operations unlocked by the current wave,
+     * biasing slightly toward the newly unlocked operation while keeping earlier ones in rotation.
+     */
+    function generateMathProblemForWave(wave) {
+      const { unlockedStages, currentStage } = getStageInfoForWave(wave);
+      const pool = unlockedStages.map((s) => s.opKey);
+
+      let chosenOp = pool[Math.floor(Math.random() * pool.length)];
+      if (pool.length > 1 && Math.random() < 0.45) {
+        chosenOp = currentStage.opKey;
+      }
+
+      const scale = Math.min(35, Math.floor((wave - 1) / 2));
+
+      if (chosenOp === "ADD") {
+        const a = randInt(2 + scale, 12 + scale * 3);
+        const b = randInt(2 + scale, 12 + scale * 3);
+        return {
+          category: "Addition (+)",
+          prompt: `${a} + ${b} = ?`,
+          answer: a + b,
+          hint: "Add the two numbers together"
+        };
+      }
+
+      if (chosenOp === "SUB") {
+        const subScale = Math.max(0, wave - 6);
+        const b = randInt(3 + Math.floor(subScale / 2), 14 + subScale * 2);
+        const ans = randInt(2, 18 + subScale * 2);
+        const a = ans + b;
+        return {
+          category: "Subtraction (−)",
+          prompt: `${a} − ${b} = ?`,
+          answer: ans,
+          hint: "Subtract the second number from the first"
+        };
+      }
+
+      if (chosenOp === "MUL") {
+        const mulScale = Math.min(8, Math.floor(Math.max(0, wave - 11) / 3));
+        const a = randInt(3, 9 + mulScale);
+        const b = randInt(3, 10 + mulScale);
+        return {
+          category: "Multiplication (×)",
+          prompt: `${a} × ${b} = ?`,
+          answer: a * b,
+          hint: "Multiply the two factors"
+        };
+      }
+
+      if (chosenOp === "DIV") {
+        const divScale = Math.min(7, Math.floor(Math.max(0, wave - 16) / 3));
+        const divisor = randInt(3, 9 + divScale);
+        const quotient = randInt(3, 11 + divScale);
+        const dividend = divisor * quotient;
+        return {
+          category: "Division (÷)",
+          prompt: `${dividend} ÷ ${divisor} = ?`,
+          answer: quotient,
+          hint: "Exact whole-number quotient"
+        };
+      }
+
+      if (chosenOp === "PEMDAS") {
+        const variant = randInt(0, 2);
+        if (variant === 0) {
+          const a = randInt(2, 9);
+          const b = randInt(2, 8);
+          const c = randInt(2, 7);
+          return {
+            category: "Order of Operations (PEMDAS)",
+            prompt: `(${a} + ${b}) × ${c} = ?`,
+            answer: (a + b) * c,
+            hint: "Evaluate inside parentheses first"
+          };
+        } else if (variant === 1) {
+          const a = randInt(10, 32);
+          const b = randInt(2, 8);
+          const c = randInt(2, 6);
+          return {
+            category: "Order of Operations (PEMDAS)",
+            prompt: `${a} + ${b} × ${c} = ?`,
+            answer: a + b * c,
+            hint: "Multiply before adding"
+          };
+        } else {
+          const a = randInt(4, 10);
+          const b = randInt(3, 9);
+          const c = randInt(2, 12);
+          return {
+            category: "Order of Operations (PEMDAS)",
+            prompt: `${a} × ${b} − ${c} = ?`,
+            answer: a * b - c,
+            hint: "Multiply before subtracting"
+          };
+        }
+      }
+
+      if (chosenOp === "POW") {
+        if (Math.random() < 0.5) {
+          const base = randInt(3, 13);
+          const offset = randInt(-9, 15);
+          const sign = offset >= 0 ? `+ ${offset}` : `− ${Math.abs(offset)}`;
+          return {
+            category: "Exponents (^)",
+            prompt: `${base}² ${sign} = ?`,
+            answer: base * base + offset,
+            hint: `${base}² means ${base} × ${base}`
+          };
+        } else {
+          const root = randInt(4, 14);
+          const sq = root * root;
+          const mult = randInt(2, 5);
+          return {
+            category: "Square Roots (√)",
+            prompt: `√${sq} × ${mult} = ?`,
+            answer: root * mult,
+            hint: `Find √${sq} first, then multiply`
+          };
+        }
+      }
+
+      // ALG: Linear Algebra & Signed Integers (Waves 31+)
+      if (Math.random() < 0.6) {
+        const x = randInt(-9, 12);
+        const coeff = randInt(2, 7);
+        const constant = randInt(-14, 16);
+        const rhs = coeff * x + constant;
+        const signStr = constant >= 0 ? `+ ${constant}` : `− ${Math.abs(constant)}`;
+        return {
+          category: "Linear Algebra (Solve for x)",
+          prompt: `${coeff}x ${signStr} = ${rhs}`,
+          answer: x,
+          hint: "Isolate x (can be negative)"
+        };
+      } else {
+        const a = randInt(-18, -3);
+        const b = randInt(-15, 22);
+        const useSub = Math.random() < 0.5;
+        if (useSub) {
+          return {
+            category: "Signed Integers (±)",
+            prompt: `${a} − (${b}) = ?`,
+            answer: a - b,
+            hint: "Watch negative signs carefully"
+          };
+        }
+        return {
+          category: "Signed Integers (±)",
+          prompt: `${a} + (${b}) = ?`,
+          answer: a + b,
+          hint: "Combine the signed integers"
+        };
+      }
+    }
+
+    // =========================================================================
+    // 3. CANVAS BATTLE STAGE RENDERER (Particles, Floating DMG & Screen Shake)
+    // =========================================================================
+    class BattleArenaCanvas {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext("2d");
+        this.particles = [];
+        this.floatingTexts = [];
+        this.shakeTime = 0;
+        this.shakeStrength = 0;
+        this.heroLunge = 0;
+        this.enemyLunge = 0;
+        this.heroFlash = 0;
+        this.enemyFlash = 0;
+        this.resize();
+      }
+
+      resize() {
+        const parent = this.canvas.parentElement;
+        const w = parent ? parent.clientWidth : 600;
+        const clamped = Math.max(300, Math.min(w, 820));
+        this.canvas.width = clamped;
+        this.canvas.height = Math.round(clamped * 0.44);
+      }
+
+      triggerShake(strength = 6, duration = 0.22) {
+        this.shakeStrength = strength;
+        this.shakeTime = duration;
+      }
+
+      spawnBurst(xRatio, yRatio, color, count = 20) {
+        const cx = this.canvas.width * xRatio;
+        const cy = this.canvas.height * yRatio;
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 55 + Math.random() * 190;
+          this.particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 35,
+            size: 3 + Math.random() * 4.5,
+            color,
+            life: 0.45 + Math.random() * 0.35,
+            maxLife: 0.8
+          });
+        }
+      }
+
+      spawnFloatingText(xRatio, yRatio, text, color = "#facc15", scale = 1) {
+        this.floatingTexts.push({
+          x: this.canvas.width * xRatio,
+          y: this.canvas.height * yRatio,
+          vy: -48,
+          text,
+          color,
+          scale,
+          life: 0.95,
+          maxLife: 0.95
+        });
+      }
+
+      update(dt) {
+        if (this.shakeTime > 0) {
+          this.shakeTime = Math.max(0, this.shakeTime - dt);
+        }
+        this.heroLunge = Math.max(0, this.heroLunge - dt * 4.5);
+        this.enemyLunge = Math.max(0, this.enemyLunge - dt * 4.5);
+        this.heroFlash = Math.max(0, this.heroFlash - dt * 3.5);
+        this.enemyFlash = Math.max(0, this.enemyFlash - dt * 3.5);
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 260 * dt;
+          p.life -= dt;
+          if (p.life <= 0) this.particles.splice(i, 1);
+        }
+
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+          const ft = this.floatingTexts[i];
+          ft.y += ft.vy * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+        }
+      }
+
+      render(state, timeSec) {
+        const ctx = this.ctx;
+        const w = this.canvas.width;
+        const h = this.canvas.height;
+        if (!ctx) return;
+
+        ctx.save();
+        if (this.shakeTime > 0) {
+          const sx = (Math.random() * 2 - 1) * this.shakeStrength;
+          const sy = (Math.random() * 2 - 1) * this.shakeStrength;
+          ctx.translate(sx, sy);
+        }
+
+        // Sky & Twilight Arcane Backdrop
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, "#0f172a");
+        bgGrad.addColorStop(0.58, "#1e1b4b");
+        bgGrad.addColorStop(1, "#312e81");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle floating mathematical runes in background
+        const runes = ["∑", "π", "√", "∞", "Δ", "÷", "×", "±"];
+        ctx.font = `${Math.max(12, Math.floor(h * 0.08))}px monospace`;
+        ctx.fillStyle = "rgba(165, 180, 252, 0.14)";
+        runes.forEach((r, idx) => {
+          const rx = ((idx * 0.13 + 0.06) * w + Math.sin(timeSec * 0.7 + idx) * 14) % w;
+          const ry = ((idx * 0.17 + 0.15) * (h * 0.65) + Math.cos(timeSec * 0.9 + idx) * 10);
+          ctx.fillText(r, rx, ry);
+        });
+
+        // Arena Stone Floor
+        const floorY = h * 0.72;
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(0, floorY, w, h - floorY);
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(0, floorY, w, 4);
+
+        // Hero & Pi-Bot Companion (Left)
+        const heroBaseX = w * 0.23 + Math.sin(this.heroLunge * Math.PI) * (w * 0.14);
+        const heroBaseY = floorY - h * 0.03 + Math.sin(timeSec * 3.5) * 3;
+
+        ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(heroBaseX, floorY + 8, w * 0.075, h * 0.035, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        if (this.heroFlash > 0 && Math.floor(this.heroFlash * 16) % 2 === 0) {
+          ctx.globalAlpha = 0.35;
+        }
+        ctx.font = `${Math.floor(h * 0.28)}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("🧙‍♂️", heroBaseX, heroBaseY);
+
+        const botY = heroBaseY - h * 0.14 + Math.cos(timeSec * 4.2) * 5;
+        ctx.font = `${Math.floor(h * 0.13)}px sans-serif`;
+        ctx.fillText("🤖", heroBaseX - w * 0.085, botY);
+        ctx.restore();
+
+        // Enemy Monster (Right)
+        if (state.enemy) {
+          const enemyBaseX = w * 0.76 - Math.sin(this.enemyLunge * Math.PI) * (w * 0.14);
+          const enemyBaseY = floorY - h * 0.02 + Math.cos(timeSec * 3.0) * 4;
+
+          ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
+          ctx.beginPath();
+          ctx.ellipse(enemyBaseX, floorY + 8, w * 0.085, h * 0.04, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = state.enemy.color || "#f43f5e";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(enemyBaseX, floorY + 8, w * 0.095, h * 0.045, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.save();
+          if (this.enemyFlash > 0 && Math.floor(this.enemyFlash * 16) % 2 === 0) {
+            ctx.globalAlpha = 0.3;
+          }
+          ctx.font = `${Math.floor(h * 0.31)}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(state.enemy.emoji, enemyBaseX, enemyBaseY);
+          ctx.restore();
+        }
+
+        // Particles
+        for (const p of this.particles) {
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+        }
+        ctx.globalAlpha = 1;
+
+        // Floating Damage & Crit Callouts
+        for (const ft of this.floatingTexts) {
+          const alpha = Math.min(1, ft.life / (ft.maxLife * 0.4));
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, alpha);
+          ctx.font = `bold ${Math.round(Math.max(13, h * 0.085) * ft.scale)}px 'Press Start 2P', monospace`;
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#020617";
+          ctx.fillText(ft.text, ft.x + 2, ft.y + 2);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // 4. MAIN ARITHMANCY ARENA GAME CONTROLLER
+    // =========================================================================
+    class ArithmancyGame {
+      constructor() {
+        this.audio = new RetroAudio();
+        this.canvas = document.getElementById("battle-canvas");
+        this.arena = new BattleArenaCanvas(this.canvas);
+
+        this.bestScore = Number(localStorage.getItem("arithmancy_best_score") || "0");
+        this.inputEl = document.getElementById("answer-input");
+        this.awaitingMilestoneChoice = false;
+
+        this.bindEvents();
+        this.startNewRun();
+        this.startLoop();
+      }
+
+      startNewRun() {
+        this.wave = 1;
+        this.score = 0;
+        this.streak = 0;
+        this.highestStreak = 0;
+        this.totalAttempts = 0;
+        this.correctAnswers = 0;
+        this.highestTier = MATH_STAGES[0].stageTitle;
+
+        this.heroMaxHp = 100;
+        this.heroHp = 100;
+        this.extraLives = 0;
+        this.spellTierIndex = 0;
+        this.spellOvercharge = 0;
+        this.ultCharge = 0;
+        this.gameOver = false;
+        this.transitioning = false;
+        this.awaitingMilestoneChoice = false;
+
+        document.getElementById("gameover-modal").classList.add("hidden");
+        document.getElementById("milestone-modal").classList.add("hidden");
+        this.spawnWaveEnemy();
+        this.nextQuestion();
+        this.syncHUD();
+        this.focusInput();
+      }
+
+      getCurrentSpell() {
+        const base = ATTACK_SPELLS[Math.min(this.spellTierIndex, ATTACK_SPELLS.length - 1)];
+        const rank = this.spellTierIndex + 1 + this.spellOvercharge;
+        return {
+          ...base,
+          rank,
+          totalBonusDamage: base.bonusDamage + this.spellOvercharge * 28
+        };
+      }
+
+      spawnWaveEnemy() {
+        const template = ENEMY_ROSTER[(this.wave - 1) % ENEMY_ROSTER.length];
+        const cycle = Math.floor((this.wave - 1) / ENEMY_ROSTER.length);
+        const maxHp = Math.round(52 + this.wave * 13 + cycle * 25);
+        const atk = Math.round(11 + this.wave * 1.9);
+
+        this.enemy = {
+          name: cycle > 0 ? `${template.name} +${cycle}` : template.name,
+          emoji: template.emoji,
+          color: template.color,
+          trait: template.trait,
+          maxHp,
+          hp: maxHp,
+          atk
+        };
+
+        const { currentStage, isUnlockWave } = getStageInfoForWave(this.wave);
+        this.highestTier = currentStage.stageTitle;
+
+        const bannerEl = document.getElementById("unlock-celebration-banner");
+        if (isUnlockWave) {
+          document.getElementById("unlock-celebration-text").textContent =
+            `NEW OPERATION UNLOCKED: ${currentStage.shortLabel.toUpperCase()}!`;
+          bannerEl.classList.remove("hidden");
+        } else {
+          bannerEl.classList.add("hidden");
+        }
+      }
+
+      nextQuestion() {
+        const { currentStage } = getStageInfoForWave(this.wave);
+        this.currentProblem = generateMathProblemForWave(this.wave);
+        this.questionDuration = currentStage.timerSeconds;
+        this.questionTimeLeft = this.questionDuration;
+
+        document.getElementById("question-category").textContent = this.currentProblem.category;
+        document.getElementById("question-text").textContent = this.currentProblem.prompt;
+        document.getElementById("question-hint").textContent = this.currentProblem.hint;
+
+        this.inputEl.value = "";
+        this.updateTimerUI();
+        this.focusInput();
+      }
+
+      focusInput() {
+        if (this.gameOver || this.awaitingMilestoneChoice) return;
+        setTimeout(() => {
+          this.inputEl.focus();
+        }, 10);
+      }
+
+      setLog(text) {
+        document.getElementById("battle-log").textContent = text;
+      }
+
+      handleAnswerSubmit() {
+        if (this.gameOver || this.transitioning || this.awaitingMilestoneChoice) return;
+
+        const raw = this.inputEl.value.trim();
+        if (raw === "" || raw === "-") return;
+
+        const parsed = Number(raw);
+        if (Number.isNaN(parsed)) {
+          this.inputEl.value = "";
+          return;
+        }
+
+        this.totalAttempts += 1;
+
+        if (parsed === this.currentProblem.answer) {
+          this.onCorrectAnswer();
+        } else {
+          this.onWrongOrTimeout(
+            `Wrong! ${this.currentProblem.prompt.replace("?", String(this.currentProblem.answer))} (you entered ${parsed}).`
+          );
+        }
+      }
+
+      onCorrectAnswer() {
+        this.correctAnswers += 1;
+        this.streak += 1;
+        if (this.streak > this.highestStreak) {
+          this.highestStreak = this.streak;
+        }
+
+        const timeRatio = this.questionTimeLeft / Math.max(1, this.questionDuration);
+        const isCritical = timeRatio >= 0.55;
+        const activeSpell = this.getCurrentSpell();
+
+        const baseDamage = 24 + this.wave * 3 + activeSpell.totalBonusDamage;
+        const streakBonus = Math.min(25, this.streak * 3);
+        const critMult = isCritical ? 1.45 : 1.0;
+        const damage = Math.round((baseDamage + streakBonus) * critMult);
+
+        this.enemy.hp = Math.max(0, this.enemy.hp - damage);
+        this.ultCharge = Math.min(100, this.ultCharge + (isCritical ? 35 : 25));
+
+        const pointsEarned = Math.round(
+          (100 + this.wave * 25) * (1 + this.streak * 0.15) * (isCritical ? 1.3 : 1)
+        );
+        this.score += pointsEarned;
+
+        let healNote = "";
+        if (this.streak % 4 === 0 && this.heroHp < this.heroMaxHp) {
+          const healAmt = 10;
+          this.heroHp = Math.min(this.heroMaxHp, this.heroHp + healAmt);
+          healNote = ` +${healAmt} HP restored!`;
+          this.arena.spawnFloatingText(0.23, 0.42, `+${healAmt} HP`, "#34d399", 0.85);
+        }
+
+        this.arena.heroLunge = 1;
+        this.arena.enemyFlash = 1;
+        if (isCritical) {
+          this.audio.criticalHit();
+          this.arena.triggerShake(8, 0.25);
+          this.arena.spawnBurst(0.76, 0.55, activeSpell.critColor, 26);
+          this.arena.spawnFloatingText(0.76, 0.36, `CRIT -${damage}!`, activeSpell.critColor, 1.1);
+          this.setLog(`⚡ CRITICAL ${activeSpell.name.toUpperCase()}! Dealt ${damage} DMG (+${pointsEarned} pts)!${healNote}`);
+        } else {
+          this.audio.slashHit();
+          this.arena.triggerShake(4, 0.16);
+          this.arena.spawnBurst(0.76, 0.55, activeSpell.color, 18);
+          this.arena.spawnFloatingText(0.76, 0.4, `-${damage}`, activeSpell.color, 0.95);
+          this.setLog(`${activeSpell.emoji} Cast ${activeSpell.name} for ${damage} DMG (+${pointsEarned} pts)!${healNote}`);
+        }
+
+        this.syncHUD();
+
+        if (this.enemy.hp <= 0) {
+          this.handleWaveVictory();
+        } else {
+          this.nextQuestion();
+        }
+      }
+
+      triggerUltimateTheorem() {
+        if (this.gameOver || this.transitioning || this.awaitingMilestoneChoice || this.ultCharge < 100) return;
+
+        this.ultCharge = 0;
+        const activeSpell = this.getCurrentSpell();
+        const ultDamage = Math.round(75 + this.wave * 12 + activeSpell.totalBonusDamage * 1.5);
+        this.enemy.hp = Math.max(0, this.enemy.hp - ultDamage);
+        const healAmt = 15;
+        this.heroHp = Math.min(this.heroMaxHp, this.heroHp + healAmt);
+        this.score += 250 + this.wave * 30;
+
+        this.audio.ultimateBlast();
+        this.arena.heroLunge = 1;
+        this.arena.enemyFlash = 1;
+        this.arena.triggerShake(11, 0.32);
+        this.arena.spawnBurst(0.76, 0.5, "#e879f9", 38);
+        this.arena.spawnFloatingText(0.76, 0.34, `ULT -${ultDamage}!`, "#f0abfc", 1.2);
+        this.arena.spawnFloatingText(0.23, 0.42, `+${healAmt} HP`, "#34d399", 0.85);
+
+        this.setLog(`⚡ ULTIMATE THEOREM UNLEASHED! Obliterated ${this.enemy.name} for ${ultDamage} DMG & healed ${healAmt} HP!`);
+        this.syncHUD();
+
+        if (this.enemy.hp <= 0) {
+          this.handleWaveVictory();
+        } else {
+          this.nextQuestion();
+        }
+      }
+
+      onWrongOrTimeout(reasonPrefix) {
+        this.streak = 0;
+        const dmg = this.enemy.atk;
+        this.heroHp = Math.max(0, this.heroHp - dmg);
+
+        this.audio.enemyCounter();
+        this.arena.enemyLunge = 1;
+        this.arena.heroFlash = 1;
+        this.arena.triggerShake(7, 0.24);
+        this.arena.spawnBurst(0.23, 0.55, "#f43f5e", 22);
+        this.arena.spawnFloatingText(0.23, 0.38, `-${dmg} HP`, "#fb7185", 1.0);
+
+        this.setLog(`💥 ${reasonPrefix} ${this.enemy.name} counterattacks for ${dmg} DMG!`);
+        this.syncHUD();
+
+        if (this.heroHp <= 0) {
+          if (this.extraLives > 0) {
+            this.consumeExtraLife();
+          } else {
+            this.triggerGameOver();
+          }
+        } else {
+          this.nextQuestion();
+        }
+      }
+
+      consumeExtraLife() {
+        this.extraLives -= 1;
+        this.heroHp = Math.max(1, Math.round(this.heroMaxHp * 0.6));
+        this.audio.waveClear();
+        this.arena.triggerShake(7, 0.25);
+        this.arena.spawnBurst(0.23, 0.52, "#fb7185", 28);
+        this.arena.spawnFloatingText(0.23, 0.34, "REVIVED!", "#fda4af", 1.05);
+        this.syncHUD();
+        this.setLog(
+          `💖 EXTRA LIFE TRIGGERED! Revived with ${this.heroHp} HP (${this.extraLives} ${
+            this.extraLives === 1 ? "life" : "lives"
+          } remaining)!`
+        );
+        this.nextQuestion();
+      }
+
+      handleWaveVictory() {
+        this.transitioning = true;
+        this.audio.waveClear();
+        this.arena.spawnBurst(0.76, 0.5, "#4ade80", 32);
+        this.arena.spawnFloatingText(0.76, 0.3, "DEFEATED!", "#4ade80", 1.05);
+
+        const waveClearHeal = 12;
+        this.heroHp = Math.min(this.heroMaxHp, this.heroHp + waveClearHeal);
+        this.score += this.wave * 150;
+        this.syncHUD();
+
+        const completedWave = this.wave;
+        const isTenWaveMilestone = completedWave % 10 === 0;
+
+        this.setLog(
+          isTenWaveMilestone
+            ? `🏆 Wave ${completedWave} cleared! Choose your 10-wave milestone blessing...`
+            : `🏆 ${this.enemy.name} defeated! +${waveClearHeal} HP recovered. Preparing Wave ${completedWave + 1}...`
+        );
+
+        setTimeout(() => {
+          if (this.gameOver) return;
+          this.wave += 1;
+          this.transitioning = false;
+          if (isTenWaveMilestone) {
+            this.openMilestoneRewardModal(completedWave);
+          } else {
+            this.spawnWaveEnemy();
+            this.nextQuestion();
+            this.syncHUD();
+          }
+        }, 1150);
+      }
+
+      openMilestoneRewardModal(completedWave) {
+        this.awaitingMilestoneChoice = true;
+        document.getElementById("milestone-modal-title").textContent = `WAVE ${completedWave} CLEARED — MILESTONE REWARD!`;
+
+        const currentSpell = this.getCurrentSpell();
+        const hasNextTier = this.spellTierIndex + 1 < ATTACK_SPELLS.length;
+
+        if (hasNextTier) {
+          const nextSpell = ATTACK_SPELLS[this.spellTierIndex + 1];
+          const dmgGain = nextSpell.bonusDamage - currentSpell.bonusDamage;
+          document.getElementById("choice-spell-icon").textContent = nextSpell.emoji;
+          document.getElementById("choice-spell-title").textContent = `UNLOCK ${nextSpell.name.toUpperCase()}`;
+          document.getElementById("choice-spell-desc").textContent =
+            `Evolve ${currentSpell.name} → ${nextSpell.name} (+${dmgGain} base damage & stronger critical blasts)!`;
+        } else {
+          const nextRank = currentSpell.rank + 1;
+          document.getElementById("choice-spell-icon").textContent = "🌌";
+          document.getElementById("choice-spell-title").textContent = `OVERCHARGE OMEGA SINGULARITY (LV.${nextRank})`;
+          document.getElementById("choice-spell-desc").textContent =
+            `Amplify Omega Singularity to Lv.${nextRank} (+28 permanent base damage on every attack)!`;
+        }
+
+        document.getElementById("choice-life-desc").textContent =
+          `Gain +1 Extra Life (currently ${this.extraLives} ❤️ — auto-revives at 60% HP), +20 Max HP & heal 25 HP now!`;
+
+        document.getElementById("milestone-modal").classList.remove("hidden");
+      }
+
+      applyMilestoneReward(choiceType) {
+        if (!this.awaitingMilestoneChoice) return;
+        this.awaitingMilestoneChoice = false;
+        document.getElementById("milestone-modal").classList.add("hidden");
+        this.audio.waveClear();
+
+        let rewardSummary = "";
+        if (choiceType === "spell") {
+          if (this.spellTierIndex + 1 < ATTACK_SPELLS.length) {
+            this.spellTierIndex += 1;
+          } else {
+            this.spellOvercharge += 1;
+          }
+          const upgraded = this.getCurrentSpell();
+          this.arena.spawnBurst(0.23, 0.5, upgraded.color, 26);
+          rewardSummary = `${upgraded.emoji} Unlocked ${upgraded.name} (Lv.${upgraded.rank})!`;
+        } else {
+          this.extraLives += 1;
+          this.heroMaxHp += 20;
+          this.heroHp = Math.min(this.heroMaxHp, this.heroHp + 25);
+          this.arena.spawnBurst(0.23, 0.5, "#fb7185", 26);
+          rewardSummary = `💖 Gained +1 Extra Life (${this.extraLives} ❤️) & +20 Max HP!`;
+        }
+
+        this.spawnWaveEnemy();
+        this.nextQuestion();
+        this.syncHUD();
+        this.setLog(`${rewardSummary} Wave ${this.wave}: ${this.enemy.name} appears!`);
+      }
+
+      triggerGameOver() {
+        this.gameOver = true;
+        this.audio.gameOver();
+
+        let isNewRecord = false;
+        if (this.score > this.bestScore) {
+          this.bestScore = this.score;
+          localStorage.setItem("arithmancy_best_score", String(this.bestScore));
+          isNewRecord = true;
+        }
+        this.syncHUD();
+
+        const accuracy =
+          this.totalAttempts > 0 ? Math.round((this.correctAnswers / this.totalAttempts) * 100) : 0;
+
+        document.getElementById("sum-wave").textContent = String(this.wave);
+        document.getElementById("sum-score").textContent = String(this.score);
+        document.getElementById("sum-streak").textContent = String(this.highestStreak);
+        document.getElementById("sum-accuracy").textContent = `${accuracy}%`;
+        document.getElementById("sum-tier").textContent = this.highestTier;
+        document.getElementById("new-record-banner").classList.toggle("hidden", !isNewRecord);
+        document.getElementById("gameover-modal").classList.remove("hidden");
+      }
+
+      updateTimerUI() {
+        const ratio = Math.max(0, Math.min(1, this.questionTimeLeft / Math.max(1, this.questionDuration)));
+        const bar = document.getElementById("timer-bar");
+        const secLabel = document.getElementById("timer-seconds");
+        const critBadge = document.getElementById("crit-indicator");
+
+        bar.style.width = `${(ratio * 100).toFixed(1)}%`;
+        secLabel.textContent = `${this.questionTimeLeft.toFixed(1)}s`;
+
+        if (ratio >= 0.55) {
+          bar.className = "h-full bg-amber-400 transition-all duration-75";
+          critBadge.classList.remove("hidden");
+        } else if (ratio >= 0.25) {
+          bar.className = "h-full bg-sky-400 transition-all duration-75";
+          critBadge.classList.add("hidden");
+        } else {
+          bar.className = "h-full bg-rose-500 transition-all duration-75";
+          critBadge.classList.add("hidden");
+        }
+      }
+
+      syncHUD() {
+        document.getElementById("hud-lives").textContent = `❤️ ${this.extraLives}`;
+        document.getElementById("hud-wave").textContent = String(this.wave);
+        document.getElementById("hud-score").textContent = String(this.score);
+        document.getElementById("hud-best").textContent = String(this.bestScore);
+        document.getElementById("hud-streak").textContent = String(this.streak);
+
+        const activeSpell = this.getCurrentSpell();
+        document.getElementById("hud-spell-badge").textContent = `${activeSpell.emoji} ${activeSpell.name} (Lv.${activeSpell.rank})`;
+
+        const acc =
+          this.totalAttempts > 0 ? Math.round((this.correctAnswers / this.totalAttempts) * 100) : 100;
+        document.getElementById("hud-accuracy").textContent = `${acc}%`;
+
+        const { unlockedStages, currentStage, nextStage } = getStageInfoForWave(this.wave);
+        const tierEl = document.getElementById("tier-badge");
+        tierEl.textContent = currentStage.stageTitle;
+        tierEl.className = `font-retro text-[10px] sm:text-[11px] ${currentStage.badgeColor} text-white px-2.5 py-1 rounded-lg shadow`;
+
+        const opsListEl = document.getElementById("unlocked-ops-list");
+        opsListEl.innerHTML = unlockedStages
+          .map(
+            (st, idx) =>
+              `<span class="px-2 py-0.5 rounded-md font-bold text-[10px] ${
+                idx === unlockedStages.length - 1
+                  ? "bg-amber-400 text-slate-950"
+                  : "bg-slate-800 text-slate-200 border border-slate-700"
+              }">${st.shortLabel}</span>`
+          )
+          .join("");
+
+        const nextLabelEl = document.getElementById("next-unlock-label");
+        if (nextStage) {
+          const wavesAway = nextStage.minWave - this.wave;
+          nextLabelEl.textContent = `Next unlock in ${wavesAway}w: Wave ${nextStage.minWave} (${nextStage.shortLabel})`;
+        } else {
+          nextLabelEl.textContent = "All 7 math operations unlocked!";
+        }
+
+        const heroPct = Math.max(0, Math.min(100, (this.heroHp / this.heroMaxHp) * 100));
+        document.getElementById("hero-hp-text").textContent = `${this.heroHp} / ${this.heroMaxHp} HP`;
+        document.getElementById("hero-hp-bar").style.width = `${heroPct}%`;
+
+        document.getElementById("ult-text").textContent = `${this.ultCharge}%`;
+        document.getElementById("ult-bar").style.width = `${this.ultCharge}%`;
+        const ultBtn = document.getElementById("btn-ultimate");
+        const ultStatus = document.getElementById("ult-btn-status");
+        ultBtn.disabled = this.ultCharge < 100;
+        ultStatus.textContent = this.ultCharge >= 100 ? "(READY!)" : `(${this.ultCharge}%)`;
+
+        if (this.enemy) {
+          const enemyPct = Math.max(0, Math.min(100, (this.enemy.hp / this.enemy.maxHp) * 100));
+          document.getElementById("enemy-name").textContent = `${this.enemy.emoji} ${this.enemy.name}`;
+          document.getElementById("enemy-hp-text").textContent = `${this.enemy.hp} / ${this.enemy.maxHp} HP`;
+          document.getElementById("enemy-hp-bar").style.width = `${enemyPct}%`;
+          document.getElementById("enemy-trait").textContent = this.enemy.trait;
+          document.getElementById("enemy-atk-label").textContent = `ATK: ${this.enemy.atk}`;
+        }
+      }
+
+      bindEvents() {
+        window.addEventListener("resize", () => {
+          this.arena.resize();
+        });
+
+        document.getElementById("answer-form").addEventListener("submit", (e) => {
+          e.preventDefault();
+          this.handleAnswerSubmit();
+        });
+
+        this.inputEl.addEventListener("input", () => {
+          let val = this.inputEl.value.replace(/[^0-9-]/g, "");
+          if (val.indexOf("-") > 0) {
+            val = val.replace(/-/g, "");
+          }
+          if ((val.match(/-/g) || []).length > 1) {
+            val = "-" + val.replace(/-/g, "");
+          }
+          this.inputEl.value = val;
+        });
+
+        document.querySelectorAll(".num-key").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            if (this.gameOver || this.transitioning || this.awaitingMilestoneChoice) return;
+            this.audio.keyClick();
+            const key = btn.getAttribute("data-key");
+            if (key === "BACK") {
+              this.inputEl.value = this.inputEl.value.slice(0, -1);
+            } else if (key === "-") {
+              if (this.inputEl.value.startsWith("-")) {
+                this.inputEl.value = this.inputEl.value.slice(1);
+              } else {
+                this.inputEl.value = "-" + this.inputEl.value;
+              }
+            } else {
+              if (this.inputEl.value.length < 7) {
+                this.inputEl.value += key;
+              }
+            }
+            this.focusInput();
+          });
+        });
+
+        document.getElementById("btn-ultimate").addEventListener("click", () => {
+          this.triggerUltimateTheorem();
+        });
+
+        document.getElementById("btn-play-again").addEventListener("click", () => {
+          this.audio.keyClick();
+          this.startNewRun();
+        });
+
+        document.getElementById("btn-choose-spell").addEventListener("click", () => {
+          this.applyMilestoneReward("spell");
+        });
+
+        document.getElementById("btn-choose-life").addEventListener("click", () => {
+          this.applyMilestoneReward("life");
+        });
+
+        document.getElementById("btn-sound").addEventListener("click", () => {
+          this.audio.muted = !this.audio.muted;
+          document.getElementById("sound-icon").textContent = this.audio.muted ? "🔇" : "🔊";
+          document.getElementById("sound-text").textContent = this.audio.muted ? "Muted" : "SFX";
+          if (!this.audio.muted) this.audio.keyClick();
+        });
+      }
+
+      startLoop() {
+        let prev = performance.now();
+
+        const frame = (now) => {
+          const dt = Math.min(0.05, (now - prev) / 1000);
+          prev = now;
+
+          if (!this.gameOver && !this.transitioning && !this.awaitingMilestoneChoice) {
+            this.questionTimeLeft -= dt;
+            if (this.questionTimeLeft <= 0) {
+              this.questionTimeLeft = 0;
+              this.updateTimerUI();
+              this.totalAttempts += 1;
+              this.onWrongOrTimeout(
+                `Time's up! Answer was ${this.currentProblem.answer}.`
+              );
+            } else {
+              this.updateTimerUI();
+            }
+          }
+
+          this.arena.update(dt);
+          this.arena.render({ enemy: this.enemy }, now / 1000);
+
+          requestAnimationFrame(frame);
+        };
+
+        requestAnimationFrame(frame);
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      new ArithmancyGame();
+    });
+  </script>
+</body>
+</html>
